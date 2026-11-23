@@ -358,6 +358,41 @@
       font-weight: 700;
       color: #0284c7;
     }
+
+    /* Custom Sentence / Stage 7 Elements */
+    .vector-preview {
+      background-color: #f8fafc;
+      border: 1px solid #e2e8f0;
+      border-radius: 6px;
+      padding: 10px 14px;
+      font-size: 13px;
+      margin: 14px 0;
+      color: #334155;
+    }
+
+    .vector-preview code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      color: #0284c7;
+      font-weight: 600;
+    }
+
+    .closest-list {
+      margin: 10px 0 0 20px;
+      line-height: 1.8;
+      font-size: 14px;
+      color: #1e293b;
+    }
+
+    .score-badge {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 12px;
+      font-weight: 600;
+      color: #0284c7;
+      background: #e0f2fe;
+      padding: 2px 6px;
+      border-radius: 4px;
+      margin-left: 6px;
+    }
   </style>
 </head>
 <body>
@@ -441,6 +476,18 @@ Share prices fell sharply.</textarea>
 
       <!-- Closest Pairs Table -->
       <div id="closest-pairs-container" style="display: none; margin-top: 24px;"></div>
+
+      <!-- Try your own word or sentence (Stage 7) -->
+      <div style="margin-top: 32px; padding-top: 24px; border-top: 2px solid #f1f5f9;">
+        <div class="form-group">
+          <label for="custom-sentence-input">Try your own word or sentence</label>
+          <input type="text" id="custom-sentence-input" value="A playful puppy jumped on the grass.">
+        </div>
+        <div class="btn-row">
+          <button type="button" id="btn-custom-embed">Tokenize, embed & add to plot</button>
+        </div>
+        <div id="custom-sentence-output" style="display: none; margin-top: 20px;"></div>
+      </div>
     </section>
   </div>
 
@@ -583,13 +630,9 @@ Share prices fell sharply.</textarea>
     // WHAT THIS DOES: Listens for a click on the "Build vocabulary" button to trigger vocabulary generation.
     document.getElementById('btn-build-vocab').addEventListener('click', buildVocabulary);
 
-    // WHAT THIS DOES: Takes the sentence in "Encode a sentence", matches words against the current vocabulary (or breaks them into subwords with ##), and renders colored token chips and stats.
-    function runTokenize() {
-      const encodeInput = document.getElementById('encode-sentence');
-      const tokenizeDisplay = document.getElementById('tokenize-display');
-      const originalSentence = encodeInput.value;
-
-      let text = originalSentence.toLowerCase();
+    // WHAT THIS DOES: Breaks a sentence into tokens using the current vocabulary, splitting unknown words into subword pieces (with ## prefix).
+    function tokenizeSentence(sentence) {
+      let text = sentence.toLowerCase();
       text = text.replace(/([.,!?'])/g, ' $1 ');
       const words = text.trim().split(/\s+/).filter(function (token) {
         return token.length > 0;
@@ -618,46 +661,65 @@ Share prices fell sharply.</textarea>
         }
       });
 
-      const numCharacters = originalSentence.length;
+      const numCharacters = sentence.length;
       const numTokens = tokens.length;
       const charsPerToken = numTokens > 0 ? (numCharacters / numTokens).toFixed(2) : 0;
 
-      let outputHtml = `
-        <div class="stats-grid">
-          <div class="stat-card">
-            <div class="label">Number of characters</div>
-            <div class="value">${numCharacters}</div>
-          </div>
-          <div class="stat-card">
-            <div class="label">Number of tokens</div>
-            <div class="value">${numTokens}</div>
-          </div>
-          <div class="stat-card">
-            <div class="label">Characters per token</div>
-            <div class="value">${charsPerToken}</div>
-          </div>
-        </div>
-        <div class="chips-wrapper">
-      `;
+      return {
+        tokens: tokens,
+        numCharacters: numCharacters,
+        numTokens: numTokens,
+        charsPerToken: charsPerToken,
+        hasUnknownWords: hasUnknownWords
+      };
+    }
 
-      tokens.forEach(function (token) {
+    // WHAT THIS DOES: Converts a list of token objects into styled colored HTML chips and an optional subword note.
+    function renderTokenChipsHtml(tokenResult) {
+      let html = '<div class="chips-wrapper">';
+      tokenResult.tokens.forEach(function (token) {
         const color = getColorForId(token.id);
-        outputHtml += `
+        html += `
           <div class="token-chip" style="background-color: ${color.bg}; border-color: ${color.border}; color: ${color.text};">
             <span class="token-word">${token.word}</span>
             <span class="token-id">ID: ${token.id}</span>
           </div>
         `;
       });
-      outputHtml += `</div>`;
+      html += '</div>';
 
-      if (hasUnknownWords) {
-        outputHtml += `
+      if (tokenResult.hasUnknownWords) {
+        html += `
           <p class="tokenize-note">
             Note: unknown words are broken into smaller pieces
           </p>
         `;
       }
+      return html;
+    }
+
+    // WHAT THIS DOES: Takes the sentence in "Encode a sentence", matches words against current vocabulary, and displays stats and token chips.
+    function runTokenize() {
+      const encodeInput = document.getElementById('encode-sentence');
+      const tokenizeDisplay = document.getElementById('tokenize-display');
+      const result = tokenizeSentence(encodeInput.value);
+
+      let outputHtml = `
+        <div class="stats-grid">
+          <div class="stat-card">
+            <div class="label">Number of characters</div>
+            <div class="value">${result.numCharacters}</div>
+          </div>
+          <div class="stat-card">
+            <div class="label">Number of tokens</div>
+            <div class="value">${result.numTokens}</div>
+          </div>
+          <div class="stat-card">
+            <div class="label">Characters per token</div>
+            <div class="value">${result.charsPerToken}</div>
+          </div>
+        </div>
+      ` + renderTokenChipsHtml(result);
 
       tokenizeDisplay.innerHTML = outputHtml;
       tokenizeDisplay.style.display = 'block';
@@ -852,17 +914,42 @@ Share prices fell sharply.</textarea>
       });
     }
 
-    // WHAT THIS DOES: Takes sentences and their 3D coordinates, sets up Plotly markers with short labels and hover text, and renders the 3D scatter chart.
-    function renderPlotlyChart(sentences, coords3D) {
+    // WHAT THIS DOES: Takes sentences and their 3D coordinates, sets up Plotly markers with short labels and hover text (highlighting a specific sentence with a bigger orange dot if specified), and renders the 3D scatter chart.
+    function renderPlotlyChart(sentences, coords3D, highlightIndex) {
+      if (highlightIndex === undefined) {
+        highlightIndex = -1;
+      }
+
       const chartContainer = document.getElementById('chart-container');
       const xVals = coords3D.map(function (pt) { return pt.x; });
       const yVals = coords3D.map(function (pt) { return pt.y; });
       const zVals = coords3D.map(function (pt) { return pt.z; });
 
       // Generate short label beside each dot and full sentence for hover
-      const shortLabels = sentences.map(function (s) {
+      const shortLabels = sentences.map(function (s, idx) {
         const words = s.split(/\s+/);
-        return words.length > 3 ? words.slice(0, 3).join(' ') + '...' : s;
+        const shortLabel = words.length > 3 ? words.slice(0, 3).join(' ') + '...' : s;
+        return idx === highlightIndex ? `★ ${shortLabel}` : shortLabel;
+      });
+
+      const markerSizes = sentences.map(function (_, idx) {
+        return idx === highlightIndex ? 13 : 7;
+      });
+
+      const markerColors = sentences.map(function (_, idx) {
+        return idx === highlightIndex ? '#ea580c' : '#2563eb';
+      });
+
+      const markerLineColors = sentences.map(function (_, idx) {
+        return idx === highlightIndex ? '#9a3412' : '#1d4ed8';
+      });
+
+      const markerLineWidths = sentences.map(function (_, idx) {
+        return idx === highlightIndex ? 2 : 1;
+      });
+
+      const textColors = sentences.map(function (_, idx) {
+        return idx === highlightIndex ? '#ea580c' : '#1e293b';
       });
 
       // Prepare Plotly 3D scatter trace
@@ -879,15 +966,15 @@ Share prices fell sharply.</textarea>
         textfont: {
           family: 'system-ui, sans-serif',
           size: 11,
-          color: '#1e293b'
+          color: textColors
         },
         marker: {
-          size: 7,
-          color: '#2563eb',
-          opacity: 0.9,
+          size: markerSizes,
+          color: markerColors,
+          opacity: 0.95,
           line: {
-            color: '#1d4ed8',
-            width: 1
+            color: markerLineColors,
+            width: markerLineWidths
           }
         }
       };
@@ -1042,6 +1129,110 @@ Share prices fell sharply.</textarea>
         statusBanner.style.display = 'none';
         runSpellingMode();
       }
+    });
+
+    // WHAT THIS DOES: Handles "Tokenize, embed & add to plot": tokenizes the custom input, appends it to the sentence list, embeds all sentences, redraws the 3D plot with a bigger orange dot, displays the first 8 vector numbers, and lists the 3 closest sentences.
+    document.getElementById('btn-custom-embed').addEventListener('click', async function () {
+      const customInput = document.getElementById('custom-sentence-input');
+      const customOutput = document.getElementById('custom-sentence-output');
+      const textarea = document.getElementById('embedding-sentences');
+      const newSentence = customInput.value.trim();
+
+      if (newSentence.length === 0) {
+        return;
+      }
+
+      // Ensure vocabulary is built for tokenization
+      if (allSortedTokens.length === 0) {
+        buildVocabulary();
+      }
+
+      // 1. Show its token chips
+      const tokenResult = tokenizeSentence(newSentence);
+      const chipsHtml = renderTokenChipsHtml(tokenResult);
+
+      // 2. Add it to the sentence list in the textarea if not already present
+      const existingSentences = textarea.value
+        .split('\n')
+        .map(function (s) { return s.trim(); })
+        .filter(function (s) { return s.length > 0; });
+
+      if (!existingSentences.includes(newSentence)) {
+        textarea.value = textarea.value.trim() + '\n' + newSentence;
+        existingSentences.push(newSentence);
+      }
+      const newIdx = existingSentences.indexOf(newSentence);
+
+      // Embed all sentences (using current active mode)
+      const mode = document.querySelector('input[name="embedding-type"]:checked').value;
+      let vectors = [];
+
+      if (mode === 'meaning') {
+        try {
+          vectors = await computeMeaningEmbeddings(existingSentences, function () {});
+        } catch (err) {
+          // Fall back automatically to spelling
+          vectors = existingSentences.map(function (s) {
+            return embedSentenceSpelling(s);
+          });
+        }
+      } else {
+        vectors = existingSentences.map(function (s) {
+          return embedSentenceSpelling(s);
+        });
+      }
+
+      // Redraw the 3D chart highlighting the custom sentence as a bigger orange dot
+      const coords3D = reduceTo3D(vectors);
+      renderPlotlyChart(existingSentences, coords3D, newIdx);
+      displayClosestPairs(existingSentences, vectors);
+
+      // Get the new sentence vector and its first 8 numbers
+      const newVec = vectors[newIdx];
+      const first8 = newVec.slice(0, 8).map(function (val) {
+        return val.toFixed(3);
+      });
+
+      // 3. Find its 3 closest sentences using cosine similarity on full vectors
+      const similarities = [];
+      for (let i = 0; i < existingSentences.length; i++) {
+        if (i !== newIdx) {
+          similarities.push({
+            sentence: existingSentences[i],
+            score: calculateCosineSimilarity(newVec, vectors[i])
+          });
+        }
+      }
+      similarities.sort(function (a, b) {
+        return b.score - a.score;
+      });
+      const closest3 = similarities.slice(0, 3);
+
+      // Render custom sentence output
+      let closestHtml = '<ol class="closest-list">';
+      closest3.forEach(function (item) {
+        closestHtml += `
+          <li><strong>${item.sentence}</strong> <span class="score-badge">Similarity: ${item.score.toFixed(3)}</span></li>
+        `;
+      });
+      closestHtml += '</ol>';
+
+      customOutput.innerHTML = `
+        <div style="background-color: #ffffff; border: 1px solid #e2e8f0; border-radius: 8px; padding: 18px; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);">
+          <h4 style="font-size: 15px; font-weight: 600; color: #0f172a; margin-bottom: 8px;">1. Token chips for: "${newSentence}"</h4>
+          ${chipsHtml}
+
+          <div class="vector-preview">
+            <strong>2. First 8 numbers of vector:</strong>
+            <code>[ ${first8.join(', ')} ... ]</code>
+            <span style="display: block; font-size: 12px; color: #64748b; margin-top: 4px;">Total dimensions: ${newVec.length}</span>
+          </div>
+
+          <h4 style="font-size: 15px; font-weight: 600; color: #0f172a; margin-bottom: 8px;">3. 3 Closest sentences in the plot:</h4>
+          ${closestHtml}
+        </div>
+      `;
+      customOutput.style.display = 'block';
     });
   </script>
 </body>
